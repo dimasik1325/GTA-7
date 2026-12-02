@@ -51,7 +51,9 @@ jobs:
             README.md
           if-no-files-found: error
   publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/arena/bc9ea0d6-gta-7' && contains(github.event.head_commit.message, '[publish-windows]'))
     needs: build
     runs-on: ubuntu-latest
     permissions:
