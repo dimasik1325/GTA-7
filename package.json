@@ -1,0 +1,26 @@
+{
+  "name": "gta7-sunset-county",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "An original open-world driving prototype. Not affiliated with Rockstar Games.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "node --test tests/core.test.js",
+    "test:browser": "node tests/browser.mjs",
+    "build:windows": "npm run build && python3 scripts/build_windows.py",
+    "test:production": "node tests/production.mjs",
+    "format": "prettier --write index.html src tests vite.config.js package.json"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@sparticuz/chromium": "^158.0.0",
+    "prettier": "^3.10.1",
+    "vite": "^8.4.1"
+  }
+}

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+.tools/
+.cache/
+.playwright/
+test-results/
+playwright-report/
+public/downloads/*
+!public/downloads/.gitkeep
+*.log

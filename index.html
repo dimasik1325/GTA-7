@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101719" />
+    <meta
+      name="description"
+      content="Sunset County — авторский 3D open-world прототип: город, автомобили, полиция и задания."
+    />
+    <title>GTA 7 · Sunset County</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  </head>
+  <body>
+    <canvas
+      id="game"
+      aria-label="Трёхмерный игровой мир Sunset County"
+    ></canvas>
+    <div id="vignette"></div>
+    <main id="menu" class="screen">
+      <div class="menu-art"></div>
+      <div class="menu-shade"></div>
+      <header class="menu-header">
+        <a href="#" class="wordmark" aria-label="Главная"
+          >GTA<span>7</span><i> SUNSET COUNTY</i></a
+        >
+        <div class="build-tag">
+          <span class="live-dot"></span> OPEN WORLD PROTOTYPE <b>v0.1</b>
+        </div>
+        <button
+          id="sound-top"
+          class="icon-btn"
+          title="Включить звук"
+          aria-label="Включить звук"
+        >
+          ♫
+        </button>
+      </header>
+      <nav class="main-nav" aria-label="Главное меню">
+        <button class="nav-item active" data-panel="home">ИГРАТЬ</button
+        ><button class="nav-item" data-panel="world">МИР</button
+        ><button class="nav-item" data-panel="garage">ГАРАЖ</button
+        ><button class="nav-item" data-panel="settings">НАСТРОЙКИ</button
+        ><button class="nav-item" data-panel="credits">
+          О ПРОЕКТЕ <span>↗</span>
+        </button>
+      </nav>
+      <section id="home-panel" class="menu-panel home-panel">
+        <div class="eyebrow"><span></span> НОВЫЙ ГОРОД. ТВОИ ПРАВИЛА.</div>
+        <h1>SUNSET<br /><span>COUNTY</span><sup>07</sup></h1>
+        <p class="hero-copy">
+          Одни приезжают сюда за солнцем.<br />Другие — за всем остальным.
+        </p>
+        <button id="play" class="primary big">
+          <span>НАЧАТЬ ИГРУ</span><span>↗</span>
+        </button>
+        <div class="hero-meta">
+          <span class="live-dot"></span> СВОБОДНЫЙ МИР
+          <span class="meta-dot">·</span> ОДИНОЧНАЯ ИГРА
+          <span class="meta-dot">·</span> БЕЗ РЕГИСТРАЦИИ
+        </div>
+      </section>
+      <section id="world-panel" class="menu-panel detail-panel" hidden>
+        <div class="eyebrow">ДОБРО ПОЖАЛОВАТЬ НА ПОБЕРЕЖЬЕ</div>
+        <h2>Город, который<br />не ждёт.</h2>
+        <p>
+          Шесть районов, океан, пальмовые бульвары и деловой центр. Сверни с
+          маршрута. Найди свою историю.
+        </p>
+        <div class="district-grid">
+          <article>
+            <b>01</b>
+            <h3>Ocean Drive</h3>
+            <p>Пляж, неон и дорогие машины.</p>
+          </article>
+          <article>
+            <b>02</b>
+            <h3>Downtown</h3>
+            <p>Небоскрёбы и большие возможности.</p>
+          </article>
+          <article>
+            <b>03</b>
+            <h3>Little Havana</h3>
+            <p>Яркие улицы и короткие пути.</p>
+          </article>
+          <article>
+            <b>04</b>
+            <h3>Arts District</h3>
+            <p>Цвета, бетон и свобода.</p>
+          </article>
+          <article>
+            <b>05</b>
+            <h3>North Heights</h3>
+            <p>Тихая жизнь на севере.</p>
+          </article>
+          <article>
+            <b>06</b>
+            <h3>Port Sunset</h3>
+            <p>Контейнеры, склады и сделки.</p>
+          </article>
+        </div>
+        <button class="primary" id="world-play">
+          ИССЛЕДОВАТЬ ГОРОД <span>↗</span>
+        </button>
+      </section>
+      <section id="garage-panel" class="menu-panel detail-panel" hidden>
+        <div class="eyebrow">ТВОЙ ПЕРВЫЙ КЛЮЧ</div>
+        <h2>Выбери характер.</h2>
+        <p>
+          Стартовый автомобиль. Другие машины можно найти и взять в городе
+          клавишей F.
+        </p>
+        <div id="car-options" class="car-options"></div>
+        <button class="primary" id="garage-play">
+          ВЫЕХАТЬ В ГОРОД <span>↗</span>
+        </button>
+        <p class="small-note">
+          3D-модели: BetelgeuseMan / Sketchfab · CC BY 4.0
+        </p>
+      </section>
+      <section id="settings-panel" class="menu-panel detail-panel" hidden>
+        <div class="eyebrow">ПОД ТВОЙ РИТМ</div>
+        <h2>Настройки</h2>
+        <div class="settings-list">
+          <label
+            >Качество графики<select id="quality">
+              <option value="low">Быстро</option>
+              <option value="medium" selected>Баланс</option>
+              <option value="high">Высоко</option>
+            </select></label
+          ><label
+            >Громкость
+            <input
+              id="volume"
+              type="range"
+              min="0"
+              max="100"
+              value="35" /></label
+          ><label
+            >Цикл дня и ночи<input
+              id="day-cycle"
+              type="checkbox"
+              checked /></label
+          ><label
+            >Плотность трафика<select id="traffic">
+              <option value="12">Низкая</option>
+              <option value="28" selected>Обычная</option>
+              <option value="44">Высокая</option>
+            </select></label
+          >
+        </div>
+        <h3>Управление</h3>
+        <div class="controls-list">
+          <span><kbd>W A S D</kbd> движение</span
+          ><span><kbd>F</kbd> войти / выйти</span
+          ><span><kbd>SPACE</kbd> ручник</span
+          ><span><kbd>SHIFT</kbd> нитро / бег</span
+          ><span><kbd>C</kbd> камера</span><span><kbd>H</kbd> сигнал</span
+          ><span><kbd>E</kbd> взаимодействие</span
+          ><span><kbd>M</kbd> карта</span
+          ><span><kbd>R</kbd> вернуть на дорогу</span
+          ><span><kbd>ESC</kbd> пауза</span>
+        </div>
+        <button id="reset-save" class="text-btn">Сбросить сохранение</button>
+      </section>
+      <section id="credits-panel" class="menu-panel detail-panel" hidden>
+        <div class="eyebrow">СОЗДАНО ДЛЯ ЭТОГО ПРОЕКТА</div>
+        <h2>Большой город.<br />Маленькое начало.</h2>
+        <p>
+          GTA 7: Sunset County — неофициальный авторский прототип открытого
+          мира. Не связан с Rockstar Games или Take-Two. Это не коммерческая GTA
+          и не AAA-релиз.
+        </p>
+        <div class="credit-line">
+          <span>ДВИЖОК</span><b>Three.js / WebGL 2</b>
+        </div>
+        <div class="credit-line">
+          <span>АВТОМОБИЛИ</span
+          ><a
+            href="https://sketchfab.com/3d-models/low-poly-car-set-9b8a51478e404a3594e11584b90a0e91"
+            target="_blank"
+            rel="noopener"
+            >BetelgeuseMan · Sketchfab ↗</a
+          >
+        </div>
+        <div class="credit-line">
+          <span>ЛИЦЕНЗИЯ МОДЕЛЕЙ</span
+          ><a
+            href="https://creativecommons.org/licenses/by/4.0/"
+            target="_blank"
+            rel="noopener"
+            >CC BY 4.0 ↗</a
+          >
+        </div>
+        <div class="credit-line">
+          <span>ОБЛОЖКА</span><b>Сгенерирована ИИ для проекта</b>
+        </div>
+        <div class="credit-line">
+          <span>ГОРОД / ЗВУК</span><b>Процедурные, оригинальные</b>
+        </div>
+        <p class="small-note">
+          Встроенные модели работают офлайн. Никаких внешних запросов во время
+          игры.
+        </p>
+      </section>
+      <aside class="menu-side">
+        <span class="vertical-label">25°46′ N &nbsp; 80°12′ W</span>
+        <div class="edition-stamp">
+          SC<span>FLORIDA INSPIRED<br />BUILT FOR THE RIDE</span>
+        </div>
+      </aside>
+      <footer class="menu-footer">
+        <div class="feature-card">
+          <span class="feature-no">01 / EXPLORE</span
+          ><strong>Твоя история начинается здесь</strong
+          ><span>6 районов <i>•</i> живой трафик <i>•</i> день и ночь</span>
+        </div>
+        <a
+          id="download"
+          class="download-card"
+          href="/downloads/GTA7-SunsetCounty.exe"
+          download
+          ><span class="windows-icon">⊞</span
+          ><span
+            ><strong>ЗАБРАТЬ С СОБОЙ</strong
+            ><small>Скачать для Windows <b>↗</b></small></span
+          ></a
+        >
+        <div class="footer-legal">
+          НЕОФИЦИАЛЬНЫЙ ФАН-ПРОТОТИП<br /><span
+            >NOT AFFILIATED WITH ROCKSTAR GAMES</span
+          >
+        </div>
+      </footer>
+      <div class="menu-bottom">
+        <span>© 2026 SUNSET COUNTY PROJECT</span
+        ><span>СДЕЛАНО ДЛЯ СВОБОДЫ <i>✦</i></span>
+      </div>
+    </main>
+    <section id="loading" class="overlay" hidden>
+      <div class="loader-brand">SUNSET<span>COUNTY</span></div>
+      <div class="load-track"><i id="load-progress"></i></div>
+      <p id="load-text">Собираем город…</p>
+      <small>WASD — движение · F — войти в машину · M — карта</small>
+    </section>
+    <section id="hud" hidden>
+      <header class="hud-top">
+        <div class="hud-brand">SC<span>07</span></div>
+        <div class="district">
+          <span id="district-name">OCEAN DRIVE</span
+          ><small id="world-time">18:42 · SUNSET COUNTY</small>
+        </div>
+        <div class="hud-right">
+          <div id="wanted" aria-label="Уровень розыска">☆☆☆☆☆</div>
+          <strong id="money">$ 2 500</strong
+          ><button id="pause-button" class="icon-btn" title="Пауза">Ⅱ</button>
+        </div>
+      </header>
+      <div id="mission-hud">
+        <span class="mission-type" id="mission-type">НОВОЕ НАЧАЛО</span>
+        <h3 id="mission-title">Город у твоих ног</h3>
+        <p id="mission-desc">
+          Подъедь к жёлтой метке, чтобы взять первый заказ.
+        </p>
+        <div id="mission-extra"></div>
+      </div>
+      <div id="toast" role="status" hidden></div>
+      <div class="map-wrap">
+        <div class="map-top">
+          <span id="street-name">OCEAN BOULEVARD</span><span>N ↑</span>
+        </div>
+        <canvas id="minimap" width="280" height="200"></canvas>
+        <div class="vitals">
+          <div><i id="health-bar"></i></div>
+          <div><i id="car-bar"></i></div>
+        </div>
+        <div class="map-bottom">
+          <span><i class="dot yellow"></i> ЗАДАНИЕ</span
+          ><span><kbd>M</kbd> КАРТА</span>
+        </div>
+      </div>
+      <div id="interaction" hidden><kbd>E</kbd><span>Взять заказ</span></div>
+      <div class="speedometer">
+        <div class="vehicle-tag" id="vehicle-name">COMET GT</div>
+        <div>
+          <strong id="speed">000</strong
+          ><span>КМ/Ч<small id="gear">N</small></span>
+        </div>
+        <div class="nitro-track"><i id="nitro-bar"></i></div>
+        <small
+          ><kbd>SHIFT</kbd> НИТРО
+          <span id="radio-label">♫ SUNSET FM</span></small
+        >
+      </div>
+      <div class="bottom-hints">
+        <span><kbd>F</kbd> <b id="enter-hint">Выйти</b></span
+        ><span><kbd>SPACE</kbd> Ручник</span><span><kbd>C</kbd> Камера</span
+        ><span><kbd>ESC</kbd> Пауза</span>
+      </div>
+      <div id="damage-flash"></div>
+    </section>
+    <section id="pause" class="overlay pause-overlay" hidden>
+      <div class="pause-box">
+        <span class="eyebrow">ВРЕМЯ ПЕРЕВЕСТИ ДУХ</span>
+        <h2>На паузе.</h2>
+        <p>Город никуда не денется.</p>
+        <button id="resume" class="primary">ПРОДОЛЖИТЬ <span>→</span></button
+        ><button id="open-map" class="secondary">КАРТА ГОРОДА</button
+        ><button id="back-menu" class="text-btn">
+          Сохранить и выйти в меню
+        </button>
+        <div class="pause-stats">
+          <span>ПУТЬ <b id="stat-distance">0 км</b></span
+          ><span>ЗАКАЗЫ <b id="stat-missions">0</b></span
+          ><span>СЕКРЕТЫ <b id="stat-secrets">0 / 12</b></span>
+        </div>
+        <div class="controls-list">
+          <span><kbd>WASD</kbd> движение</span><span><kbd>F</kbd> машина</span
+          ><span><kbd>E</kbd> задание</span><span><kbd>R</kbd> эвакуация</span>
+        </div>
+      </div>
+    </section>
+    <section id="map-screen" class="overlay" hidden>
+      <div class="full-map-header">
+        <div>
+          <span class="eyebrow">SUNSET COUNTY / НАВИГАЦИЯ</span>
+          <h2>Карта города</h2>
+        </div>
+        <button id="close-map" class="secondary">ЗАКРЫТЬ <kbd>M</kbd></button>
+      </div>
+      <div class="full-map-layout">
+        <canvas id="fullmap" width="1000" height="800"></canvas>
+        <aside>
+          <h3>Весь город — твой.</h3>
+          <p>
+            Нажми на карту, чтобы поставить маршрут. Жёлтые маркеры — заказы,
+            голубые — ремонт, розовые — гонки.
+          </p>
+          <div class="map-legend">
+            <span><i class="dot yellow"></i> Заказ</span
+            ><span><i class="dot cyan"></i> Гараж / ремонт · $250</span
+            ><span><i class="dot pink"></i> Гонка на время</span
+            ><span><i class="dot white"></i> Твоя позиция</span>
+          </div>
+          <button id="clear-waypoint" class="text-btn">
+            Убрать свою метку
+          </button>
+          <p class="small-note">
+            Прогресс сохраняется автоматически в этом браузере.
+          </p>
+        </aside>
+      </div>
+    </section>
+    <section id="error" class="overlay" hidden>
+      <h2>Не удалось запустить мир</h2>
+      <p id="error-text"></p>
+      <button class="primary" onclick="location.reload()">
+        ПОПРОБОВАТЬ СНОВА
+      </button>
+    </section>
+    <div id="mobile-note" hidden>
+      Для игры нужны клавиатура и компьютер с WebGL 2.<button
+        id="mobile-dismiss"
+      >
+        Понятно
+      </button>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

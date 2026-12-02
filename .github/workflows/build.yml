@@ -1,0 +1,46 @@
+name: Test and build Sunset County
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: npm ci
+      - run: npm test
+      - run: python -m pip install --target .tools ziglang==0.13.0
+      - run: npm run build:windows
+      - run: npm run test:production
+      - name: Check PE format and Windows GUI subsystem
+        run: |
+          python - <<'PY'
+          import pathlib, struct
+          data = pathlib.Path('build/GTA7-SunsetCounty.exe').read_bytes()
+          assert data[:2] == b'MZ'
+          pe = struct.unpack_from('<I', data, 0x3c)[0]
+          assert data[pe:pe+4] == b'PE\0\0'
+          assert struct.unpack_from('<H', data, pe+4)[0] == 0x8664
+          assert struct.unpack_from('<H', data, pe+24+68)[0] == 2
+          print('Valid x64 Windows GUI executable')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sunset-County-Windows-x64
+          path: |
+            build/GTA7-SunsetCounty.exe
+            build/SHA256SUMS.txt
+            public/CREDITS.md
+            README.md
+          if-no-files-found: error
