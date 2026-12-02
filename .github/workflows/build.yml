@@ -50,11 +50,23 @@ jobs:
             public/CREDITS.md
             README.md
           if-no-files-found: error
+  windows-launcher:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sunset-County-Windows-x64
+          path: release-files
+      - name: Exercise real EXE with busy ports and repeated launches
+        run: python tests/launcher_windows.py release-files/build/GTA7-SunsetCounty.exe
   publish:
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.publish_release) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/arena/bc9ea0d6-gta-7' && contains(github.event.head_commit.message, '[publish-windows]'))
-    needs: build
+    needs: [build, windows-launcher]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -69,9 +81,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=v0.2.0-visual-upgrade
+          TAG=v0.2.1-launcher-fix
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-files/build/GTA7-SunsetCounty.exe release-files/build/SHA256SUMS.txt release-files/public/CREDITS.md --clobber
           else
-            gh release create "$TAG" release-files/build/GTA7-SunsetCounty.exe release-files/build/SHA256SUMS.txt release-files/public/CREDITS.md --target "$GITHUB_SHA" --title "Sunset County v0.2 — Visual & Driving Upgrade · Windows x64" --notes-file docs/RELEASE-v0.2.0.md --prerelease
+            gh release create "$TAG" release-files/build/GTA7-SunsetCounty.exe release-files/build/SHA256SUMS.txt release-files/public/CREDITS.md --target "$GITHUB_SHA" --title "Sunset County v0.2.1 — Launcher port-conflict fix · Windows x64" --notes-file docs/RELEASE-v0.2.1.md --prerelease
           fi

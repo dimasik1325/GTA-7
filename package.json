@@ -1,7 +1,7 @@
 {
   "name": "gta7-sunset-county",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "An original open-world driving prototype. Not affiliated with Rockstar Games.",
   "scripts": {

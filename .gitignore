@@ -9,3 +9,6 @@ playwright-report/
 public/downloads/*
 !public/downloads/.gitkeep
 *.log
+
+__pycache__/
+*.py[cod]
