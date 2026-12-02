@@ -3,6 +3,12 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish the Windows prototype prerelease
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -44,3 +50,26 @@ jobs:
             public/CREDITS.md
             README.md
           if-no-files-found: error
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sunset-County-Windows-x64
+          path: release-files
+      - name: Publish the built Windows executable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG=v0.1.0-sunset-prototype
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-files/build/GTA7-SunsetCounty.exe release-files/build/SHA256SUMS.txt release-files/public/CREDITS.md --clobber
+          else
+            gh release create "$TAG" release-files/build/GTA7-SunsetCounty.exe release-files/build/SHA256SUMS.txt release-files/public/CREDITS.md --target "$GITHUB_SHA" --title "Sunset County v0.1 — playable prototype · Windows x64" --notes-file docs/RELEASE-v0.1.0.md --prerelease
+          fi
