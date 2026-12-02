@@ -161,26 +161,59 @@ export function nearestRoad(p) {
   };
 }
 export function driveStep(car, input, dt) {
+  // Kinematic bicycle steering with speed-sensitive lock and lateral tyre
+  // relaxation. This is intentionally a game model, not a rigid-body simulator.
   const throttle = Number(input.forward) - Number(input.backward);
-  const steering = Number(input.left) - Number(input.right);
-  const boosting =
-    input.boost && car.nitro > 0 && throttle > 0 && car.speed > 5;
-  const accel = boosting ? 39 : 23;
-  car.speed += throttle * accel * dt;
-  car.speed *= Math.exp(-(input.handbrake ? 2.25 : throttle ? 0.15 : 0.6) * dt);
-  car.speed = clamp(car.speed, -15, boosting ? 76 : 57);
-  if (Math.abs(car.speed) < 0.04) car.speed = 0;
-  const turn =
-    steering *
-    clamp(Math.abs(car.speed) / 9, 0, 1) *
-    (1.9 / (1 + Math.abs(car.speed) * 0.024)) *
-    (car.speed >= 0 ? 1 : -1);
-  car.yaw += turn * dt * (input.handbrake ? 1.7 : 1);
+  const demand = Number(input.left) - Number(input.right);
+  const wet = clamp(car.wetness || 0, 0, 1);
+  const target = demand * (0.48 / (1 + Math.abs(car.speed) * 0.055));
+  car.steer =
+    (car.steer || 0) + (target - (car.steer || 0)) * (1 - Math.exp(-dt * 8));
+  const braking =
+    (throttle < 0 && car.speed > 0.5) || (throttle > 0 && car.speed < -0.5);
+  const boosting = !!(
+    input.boost &&
+    car.nitro > 0 &&
+    throttle > 0 &&
+    car.speed > 5 &&
+    !braking
+  );
+  let force = braking
+    ? -Math.sign(car.speed) * 15 * (1 - wet * 0.2)
+    : throttle * (boosting ? 23 : car.speed < 0 ? 7 : 10.5);
+  const drag = car.speed * Math.abs(car.speed) * 0.0015 + car.speed * 0.065;
+  car.speed += (force - drag) * dt;
+  car.speed *= Math.exp(-(input.handbrake ? 2.1 : throttle ? 0 : 0.36) * dt);
+  car.speed = clamp(car.speed, -13, boosting ? 76 : 65);
+  if (Math.abs(car.speed) < 0.05 && !throttle) car.speed = 0;
+  const bicycleYaw = (Math.tan(car.steer) * car.speed) / 2.65;
+  // Tyres cannot produce an unlimited lateral acceleration at motorway speed.
+  const maxYaw =
+    (input.handbrake ? 15 : 11.5 * (1 - wet * 0.3)) /
+    Math.max(4, Math.abs(car.speed));
+  car.yaw += clamp(bicycleYaw, -maxYaw, maxYaw) * dt;
+  const grip = input.handbrake ? 1.4 : 10 * (1 - wet * 0.48);
+  const fx = Math.sin(car.yaw),
+    fz = Math.cos(car.yaw);
+  const desiredX = fx * car.speed,
+    desiredZ = fz * car.speed;
+  const blend = 1 - Math.exp(-grip * dt);
+  car.vx = (car.vx ?? desiredX) + (desiredX - (car.vx ?? desiredX)) * blend;
+  car.vz = (car.vz ?? desiredZ) + (desiredZ - (car.vz ?? desiredZ)) * blend;
+  car.slip = Math.abs(car.vx * fz - car.vz * fx);
   car.nitro = clamp(car.nitro + (boosting ? -29 : 9) * dt, 0, 100);
-  car.x += Math.sin(car.yaw) * car.speed * dt;
-  car.z += Math.cos(car.yaw) * car.speed * dt;
+  car.x += car.vx * dt;
+  car.z += car.vz * dt;
   return boosting;
 }
+export function resetKinetics(car) {
+  car.speed = 0;
+  car.vx = 0;
+  car.vz = 0;
+  car.steer = 0;
+  car.slip = 0;
+}
+
 export function newSave() {
   return {
     version: 1,

@@ -1,16 +1,28 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { trafficTargetSpeed } from "./traffic.js";
 import { ROAD_X, ROAD_Z, nearestRoad, distance, seededRandom } from "./core.js";
 export const CAR_TYPES = [
-  { name: "COMET GT", node: "Car03_2_Racing", desc: "СПОРТ · МАКС. 274 КМ/Ч" },
-  { name: "SENTINEL", node: "Car01_1", desc: "СЕДАН · КЛАССИЧЕСКИЙ СТИЛЬ" },
-  { name: "RANGER", node: "Car02_2", desc: "ВНЕДОРОЖНИК · БОЛЬШЕ ХАРАКТЕРА" },
+  {
+    name: "COASTAL GT · GRAPHITE",
+    node: "Car03_2_Racing",
+    desc: "458 ITALIA · ГРАФИТОВЫЙ ЛАК",
+  },
+  {
+    name: "COASTAL GT · PEARL",
+    node: "Car01_1",
+    desc: "458 ITALIA · БЕЛЫЙ ПЕРЛАМУТР",
+  },
+  {
+    name: "COASTAL GT · OCEAN",
+    node: "Car02_2",
+    desc: "458 ITALIA · ГЛУБОКИЙ БИРЮЗОВЫЙ",
+  },
 ];
+
 export class Vehicles {
   constructor(scene) {
     this.scene = scene;
-    this.templates = {};
     this.cars = [];
     this.rand = seededRandom(895);
     this.shadowGeometry = new T.CircleGeometry(1, 24);
@@ -24,74 +36,152 @@ export class Vehicles {
     });
   }
   async load(onProgress) {
-    const gltf = await new GLTFLoader().loadAsync(
-      "/assets/models/cars.glb",
-      (e) => onProgress?.(e.total ? e.loaded / e.total : 0.5),
-    );
-    const names = [
-      "Car01_1",
-      "Car01_2",
-      "Car02_1",
-      "Car02_2",
-      "Car02_3",
-      "Car03_1",
-      "Car03_2",
-      "Car03_1_Police",
-      "Car01_2_Taxi",
-      "Car03_1_Racing",
-      "Car03_2_Racing",
-    ];
-    for (const name of names) {
-      const source = gltf.scene.getObjectByName(name);
-      if (!source) throw new Error("Отсутствует модель " + name);
-      const root = new T.Group();
-      const c = source.clone(true);
-      c.position.set(0, 0, 0);
-      root.add(c);
-      root.rotation.x = -Math.PI / 2;
+    onProgress?.(0.1);
+    await this.loadDetailed();
+    onProgress?.(1);
+  }
+  async loadDetailed() {
+    const loader = new GLTFLoader();
+    const [hero, traffic] = await Promise.all([
+      loader.loadAsync("/assets/realism/coastal-gt.glb"),
+      loader.loadAsync("/assets/realism/coastal-traffic.glb"),
+    ]);
+    this.hero = hero.scene;
+    this.trafficModel = traffic.scene;
+    for (const root of [this.hero, this.trafficModel]) {
+      root.rotation.y = Math.PI;
       root.updateMatrixWorld(true);
-      let bounds = new T.Box3().setFromObject(root);
-      const size = bounds.getSize(new T.Vector3());
-      if (size.x > size.z) {
-        root.rotation.z = Math.PI / 2;
-        root.updateMatrixWorld(true);
-        bounds.setFromObject(root);
-      }
-      const center = bounds.getCenter(new T.Vector3());
-      const sz = bounds.getSize(new T.Vector3());
-      const scale = 4.8 / Math.max(sz.x, sz.z);
-      const transform = new T.Matrix4()
-        .makeScale(scale, scale, scale)
-        .multiply(
-          new T.Matrix4().makeTranslation(-center.x, -bounds.min.y, -center.z),
-        );
-      const parts = new Map();
+      const b = new T.Box3().setFromObject(root),
+        size = b.getSize(new T.Vector3()),
+        center = b.getCenter(new T.Vector3());
+      const container = new T.Group();
+      container.add(root);
+      root.position.set(-center.x, -b.min.y, -center.z);
+      container.scale.setScalar(4.8 / size.z);
+      if (root === this.hero) this.heroTemplate = container;
+      else this.trafficTemplate = container;
       root.traverse((o) => {
         if (!o.isMesh) return;
-        const key = o.material.uuid;
-        if (!parts.has(key)) parts.set(key, { material: o.material, geos: [] });
-        const g = o.geometry.clone();
-        g.applyMatrix4(
-          new T.Matrix4().multiplyMatrices(transform, o.matrixWorld),
-        );
-        parts.get(key).geos.push(g);
-      });
-      const model = new T.Group();
-      for (const { material, geos } of parts.values()) {
-        const m = material.clone();
-        m.roughness = 0.45;
-        m.metalness = 0.18;
-        if (m.transparent) {
-          m.opacity = 0.75;
-          m.depthWrite = false;
+        o.castShadow = true;
+        o.receiveShadow = true;
+        const name = o.name.toLowerCase();
+        if (name === "body")
+          o.material = new T.MeshPhysicalMaterial({
+            color: "#263e43",
+            metalness: 0.72,
+            roughness: 0.24,
+            clearcoat: 1,
+            clearcoatRoughness: 0.13,
+          });
+        else if (name === "glass")
+          o.material = new T.MeshPhysicalMaterial({
+            color: "#9cb9c2",
+            metalness: 0.08,
+            roughness: 0.08,
+            transparent: true,
+            opacity: 0.28,
+            depthWrite: false,
+            envMapIntensity: 1.3,
+          });
+        else {
+          o.material = o.material.clone();
+          o.material.roughness = /tire|leather|carpet/.test(name)
+            ? 0.9
+            : /rim|chrome|metal|wheel/.test(name)
+              ? 0.3
+              : 0.55;
+          o.material.metalness = /rim|chrome|metal/.test(name) ? 0.85 : 0.08;
         }
-        model.add(new T.Mesh(mergeGeometries(geos), m));
-      }
-      this.templates[name] = model;
+      });
     }
   }
+  detailedModel(type, hero = false) {
+    const model = (hero ? this.heroTemplate : this.trafficTemplate).clone(true);
+    const colors = {
+      Car03_2_Racing: "#263c40",
+      Car01_1: "#d8d8cf",
+      Car02_2: "#075861",
+      Car01_2_Taxi: "#c99c35",
+      Car03_1_Police: "#151e2a",
+    };
+    const paint =
+      colors[type] ||
+      ["#515861", "#652c29", "#b4b4ae", "#233545"][Math.floor(this.rand() * 4)];
+    model.getObjectByName("body").material = model
+      .getObjectByName("body")
+      .material.clone();
+    model.getObjectByName("body").material.color.set(paint);
+    const lamps = [];
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      if (["lights_red", "leds"].includes(o.name)) {
+        o.material = o.material.clone();
+        lamps.push(o);
+      }
+      if (o.name === "lights") {
+        o.material = o.material.clone();
+        lamps.push(o);
+      }
+    });
+    model.userData.lamps = lamps;
+    return model;
+  }
+  setHero(car) {
+    if (!this.heroTemplate || car.hero) return;
+    car.model.remove(car.visual);
+    car.visual = this.detailedModel(car.type, true);
+    car.model.add(car.visual);
+    car.hero = true;
+    this.setupWheels(car);
+  }
+  setupWheels(car) {
+    car.wheels = ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"]
+      .map((n) => car.visual.getObjectByName(n))
+      .filter(Boolean);
+    car.wheelRest = car.wheels.map((w) => w.quaternion.clone());
+  }
+  animateCar(car, dt, night, braking, steer = 0, lightsOn = false) {
+    car.wheelAngle = (car.wheelAngle || 0) + (car.speed * dt) / 0.34;
+    car.wheels?.forEach((w, i) => {
+      w.quaternion.copy(car.wheelRest[i]);
+      if (i < 2) w.rotateZ(-steer * 0.35);
+      w.rotateX(-car.wheelAngle);
+    });
+    for (const lamp of car.visual.userData.lamps || []) {
+      lamp.material.emissive.set(
+        lamp.name === "lights" ? "#fff2d0" : "#ff2015",
+      );
+      lamp.material.emissiveIntensity =
+        lamp.name === "lights"
+          ? lightsOn || night > 0.2
+            ? 3
+            : 0
+          : braking
+            ? 3
+            : night > 0.2
+              ? 0.6
+              : 0.08;
+    }
+    const acceleration =
+      (car.speed - (car.prevSpeed ?? car.speed)) / Math.max(dt, 0.001);
+    car.prevSpeed = car.speed;
+    car.visual.rotation.x = T.MathUtils.damp(
+      car.visual.rotation.x,
+      Math.max(-0.025, Math.min(0.025, -acceleration * 0.0015)),
+      7,
+      dt,
+    );
+    car.visual.rotation.z = T.MathUtils.damp(
+      car.visual.rotation.z,
+      steer * Math.min(0.035, Math.abs(car.speed) * 0.0012),
+      7,
+      dt,
+    );
+  }
   create(type, x, z, yaw = 0) {
-    const model = this.templates[type].clone();
+    const model = new T.Group();
+    const visual = this.detailedModel(type);
+    model.add(visual);
     const shadow = new T.Mesh(this.shadowGeometry, this.shadowMaterial);
     shadow.rotation.x = -Math.PI / 2;
     shadow.scale.set(1.22, 2.5, 1);
@@ -102,6 +192,7 @@ export class Vehicles {
     this.scene.add(model);
     const car = {
       model,
+      visual,
       type,
       x,
       z,
@@ -114,6 +205,7 @@ export class Vehicles {
       target: null,
       hitCooldown: 0,
     };
+    this.setupWheels(car);
     this.cars.push(car);
     return car;
   }
@@ -165,7 +257,7 @@ export class Vehicles {
       ? options[0]
       : options[Math.floor(this.rand() * options.length)];
   }
-  update(dt, player, wanted, activeCar) {
+  update(dt, player, wanted, activeCar, time = 0, night = 0) {
     for (const c of this.cars) {
       c.hitCooldown = Math.max(0, c.hitCooldown - dt);
       if (c === activeCar || !c.ai) continue;
@@ -175,7 +267,14 @@ export class Vehicles {
       const dx = c.target.x - c.x,
         dz = c.target.z - c.z,
         d = Math.hypot(dx, dz);
-      const speed = c.police && wanted ? 22 + wanted * 2 : c.cruise;
+      const desired = trafficTargetSpeed(c, this.cars, player, time, wanted);
+      c.speed = T.MathUtils.damp(
+        c.speed,
+        desired,
+        desired < c.speed ? 4 : 1.2,
+        dt,
+      );
+      const speed = c.speed;
       const step = Math.min(d, speed * dt);
       if (d > 0.01) {
         c.x += (dx / d) * step;
@@ -198,7 +297,8 @@ export class Vehicles {
         c.z - Math.sin(c.yaw) * 3.5,
       );
       c.model.rotation.y = c.yaw;
-      c.model.visible = distance(c, player) < 620;
+      c.model.visible = distance(c, player) < 230;
+      if (c.model.visible) this.animateCar(c, dt, night, desired < c.speed - 1);
     }
   }
   spawnPolice(player, count) {

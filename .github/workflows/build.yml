@@ -69,9 +69,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=v0.1.0-sunset-prototype
+          TAG=v0.2.0-visual-upgrade
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-files/build/GTA7-SunsetCounty.exe release-files/build/SHA256SUMS.txt release-files/public/CREDITS.md --clobber
           else
-            gh release create "$TAG" release-files/build/GTA7-SunsetCounty.exe release-files/build/SHA256SUMS.txt release-files/public/CREDITS.md --target "$GITHUB_SHA" --title "Sunset County v0.1 — playable prototype · Windows x64" --notes-file docs/RELEASE-v0.1.0.md --prerelease
+            gh release create "$TAG" release-files/build/GTA7-SunsetCounty.exe release-files/build/SHA256SUMS.txt release-files/public/CREDITS.md --target "$GITHUB_SHA" --title "Sunset County v0.2 — Visual & Driving Upgrade · Windows x64" --notes-file docs/RELEASE-v0.2.0.md --prerelease
           fi

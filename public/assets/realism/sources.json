@@ -1,0 +1,34 @@
+[
+  {
+    "repository": "mrdoob/three.js",
+    "path": "examples/models/gltf/ferrari.glb",
+    "gitBlob": "435197c5f9b56e08c114505ee019dedbc3d033a3",
+    "sha256": "cafe3f48da6797aa9bde75ca768bc5b57db366575fd233e90df186ae988a876e",
+    "bytes": 1681572,
+    "local": ".cache/source-assets/ferrari.glb"
+  },
+  {
+    "repository": "mrdoob/three.js",
+    "path": "examples/textures/equirectangular/venice_sunset_1k.hdr",
+    "gitBlob": "048bb13a8bb240ded4609f398fc10c7b4d049a73",
+    "sha256": "0e72ed46b5316cb5fb67fc81ff85b024a09146fd89ef3811a8d2299647ada118",
+    "bytes": 1397783,
+    "local": "public/assets/realism/venice-sunset.hdr"
+  },
+  {
+    "repository": "glennarmbruster/Goobs-Studio",
+    "path": "assets/asphalt.webp",
+    "gitBlob": "615d8d348d15aa7d5b61915716c6f842be4dd331",
+    "sha256": "ed86c9167c024e5966cd4865d01bd001d328cc4b83d16569df54eb49bc412c79",
+    "bytes": 455162,
+    "local": "public/assets/realism/asphalt.webp"
+  },
+  {
+    "repository": "glennarmbruster/Goobs-Studio",
+    "path": "assets/sand.webp",
+    "gitBlob": "eb326161cf6db653ab6facd1f8b1c26c1501af01",
+    "sha256": "aee0bdd2108e067d435cefdc59d11625cf877d667c4613420b363e239f7a13ec",
+    "bytes": 290600,
+    "local": "public/assets/realism/sand.webp"
+  }
+]

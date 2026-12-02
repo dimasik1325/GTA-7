@@ -68,7 +68,7 @@ static LRESULT CALLBACK wnd_proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
 }
 int WINAPI WinMain(HINSTANCE instance,HINSTANCE prev,LPSTR cmd,int show){
   (void)prev;(void)cmd;(void)show;
-  HANDLE mutex=CreateMutexW(NULL,FALSE,L"Local\\SunsetCountyPrototype-0.1");
+  HANDLE mutex=CreateMutexW(NULL,FALSE,L"Local\\SunsetCountyPrototype-0.2");
   snprintf(game_url,sizeof(game_url),"http://127.0.0.1:17707/");
   if(GetLastError()==ERROR_ALREADY_EXISTS){open_game();if(mutex)CloseHandle(mutex);return 0;}
   WSADATA w;if(WSAStartup(MAKEWORD(2,2),&w))return 1;

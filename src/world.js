@@ -1,5 +1,6 @@
 import * as T from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createSurfaces, facadeMaterial, hotelMaterial } from "./surfaces.js";
+import { buildStreetLife, updateStreetLife } from "./street-life.js";
 import {
   seededRandom,
   ROAD_X,
@@ -56,7 +57,7 @@ export class World {
       r = this.rand;
     s.background = new T.Color("#e9a5aa");
     s.fog = new T.FogExp2("#d7aab2", 0.00115);
-    this.hemi = new T.HemisphereLight("#b7cce2", "#b08c7c", 2.25);
+    this.hemi = new T.HemisphereLight("#d2deea", "#514c42", 0.65);
     s.add(this.hemi);
     this.sun = new T.DirectionalLight("#ffd3a1", 3.4);
     this.sun.position.set(-240, 340, -460);
@@ -71,7 +72,8 @@ export class World {
       far: 850,
     });
     this.sun.shadow.bias = -0.001;
-    this.sun.shadow.normalBias = 0.35;
+    this.sun.shadow.normalBias = 0.08;
+    this.sun.shadow.radius = 3;
     this.sun.shadow.camera.updateProjectionMatrix();
     s.add(this.sun, this.sun.target);
     const skyGeo = new T.SphereGeometry(4400, 32, 16);
@@ -81,14 +83,20 @@ export class World {
       uniforms: { night: { value: 0 } },
       vertexShader:
         "varying vec3 vPos; void main(){vPos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader:
-        "varying vec3 vPos;uniform float night;void main(){float h=normalize(vPos).y;vec3 horizon=mix(vec3(.97,.65,.57),vec3(.16,.17,.29),night);vec3 top=mix(vec3(.34,.43,.65),vec3(.025,.04,.11),night);vec3 c=mix(horizon,top,smoothstep(0.,.85,h));vec3 dir=normalize(vPos);float sun=pow(max(dot(dir,normalize(vec3(-.5,.17,-1.))),0.),1300.);c+=vec3(1.,.73,.43)*sun*(1.-night);gl_FragColor=vec4(c,1.);}",
+      fragmentShader: `varying vec3 vPos;uniform float night;
+        float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+        float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+        void main(){vec3 dir=normalize(vPos);float h=dir.y;vec3 horizon=mix(vec3(1.2,.43,.17),vec3(.012,.023,.045),night);vec3 top=mix(vec3(.12,.3,.56),vec3(.002,.004,.013),night);vec3 c=mix(horizon,top,smoothstep(0.,.75,h));float mu=max(dot(dir,normalize(vec3(-.45,.17,-1.))),0.);float sun=pow(mu,4500.);c+=vec3(3.,1.8,.65)*sun*(1.-night);c+=vec3(.38,.13,.035)*pow(mu,14.)*(1.-night);vec2 p=dir.xz/(max(.08,h+.12))*2.;float n=noise(p)*.55+noise(p*2.1)*.28+noise(p*4.2)*.14;float cloud=smoothstep(.43,.72,n)*smoothstep(-.04,.2,h)*smoothstep(.8,.25,h);c=mix(c,mix(vec3(.65,.49,.4),vec3(.028,.035,.05),night),cloud*.65);gl_FragColor=vec4(c,1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`,
     });
     s.add(new T.Mesh(skyGeo, this.skyMat));
-    const asphalt = mat("#343b48"),
-      sidewalk = mat("#bdada6"),
+    this.surfaces = createSurfaces();
+    const asphalt = this.surfaces.asphalt,
+      sidewalk = this.surfaces.sidewalk,
       grass = mat("#6e8d76"),
-      sand = mat("#e6c59d"),
+      sand = this.surfaces.sand,
       line = mat("#e3d7bc"),
       yellow = mat("#dab771"),
       trunk = mat("#88715c"),
@@ -137,6 +145,9 @@ export class World {
           );
         }
     }
+    // Preserve the v0.1 city seed: the old six facade generators consumed 70
+    // random samples each. Material upgrades must not relocate saved buildings.
+    for (let legacySample = 0; legacySample < 420; legacySample++) r();
     const styles = [
       ["#c9a7a8", "#7c8597"],
       ["#e6d8bd", "#a4b4b6"],
@@ -144,9 +155,18 @@ export class World {
       ["#b5c3bb", "#6b8c8f"],
       ["#ddaea4", "#9b7d87"],
       ["#e5cea5", "#9c9290"],
-    ].map(([c, w], i) =>
-      mat(c, { map: this.facade(c, w, i), roughness: 0.7, metalness: 0.12 }),
-    );
+    ].map(([c, w], i) => facadeMaterial(c, i));
+    this.windowMaterials = styles.slice();
+    const coastalWalls = [
+      hotelMaterial(),
+      hotelMaterial("#d3d5cd"),
+      hotelMaterial("#eed8ca"),
+      hotelMaterial("#c9d0c5"),
+    ];
+    styles[0] = hotelMaterial();
+    styles[1] = hotelMaterial("#d9dbd2");
+    styles[4] = hotelMaterial("#e1c4b3");
+    styles[5] = hotelMaterial("#d8d0b7");
     const roofMat = mat("#8c8f91"),
       neon = mat("#a5e3d2", { emissive: "#54bfa5", emissiveIntensity: 0.4 }),
       pink = mat("#e7a6bb", { emissive: "#d66d97", emissiveIntensity: 0.25 });
@@ -188,8 +208,8 @@ export class World {
             if (cz > 400 && xi < 6) h = 7 + r() * 12;
             const style = Math.floor(r() * styles.length);
             this.add(
-              "buildings" + style,
-              styles[style],
+              xi > 7 ? "buildingsCoast" + (style % 4) : "buildings" + style,
+              xi > 7 ? coastalWalls[style % 4] : styles[style],
               x,
               h / 2 + 0.25,
               z,
@@ -198,6 +218,7 @@ export class World {
               d,
             );
             this.solid(x, z, w, d);
+            this.colliders[this.colliders.length - 1].h = h;
             this.add("roof", roofMat, x, h + 0.5, z, w + 1, 0.7, d + 1);
             if (h > 50) {
               this.add("roof", roofMat, x, h + 3, z, w * 0.48, 5, d * 0.48);
@@ -227,17 +248,18 @@ export class World {
       }
     this.waterMat = new T.ShaderMaterial({
       uniforms: { time: { value: 0 }, night: { value: 0 } },
-      vertexShader:
-        "varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader:
-        "varying vec3 p;uniform float time;uniform float night;void main(){float w=sin(p.x*.09+time*.5)*sin(p.y*.1+time*.3)+sin(p.x*.19-p.y*.07+time)*.3;vec3 c=mix(vec3(.14,.39,.45),vec3(.32,.61,.62),w*.2+.4);c+=pow(max(sin(p.x*.006+p.y*.014+time*.15),0.),12.)*.10;c=mix(c,c*.26,night);gl_FragColor=vec4(c,1.);}",
+      vertexShader: `varying vec3 oceanWorld;void main(){vec4 w=modelMatrix*vec4(position,1.);oceanWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+      fragmentShader: `uniform float time;uniform float night;varying vec3 oceanWorld;
+      void main(){vec2 p=oceanWorld.xz;float a=p.x*.16+p.y*.09-time*.8,b=p.x*.31-p.y*.2+time*1.2;vec3 n=normalize(vec3(-cos(a)*.08-cos(b)*.06,1.,-cos(a)*.045+cos(b)*.04));vec3 v=normalize(cameraPosition-oceanWorld);float fresnel=.035+.965*pow(1.-max(dot(n,v),0.),4.);vec3 reflection=reflect(-v,n);vec3 sky=mix(vec3(.75,.41,.2),vec3(.18,.36,.52),smoothstep(0.,.6,reflection.y));sky=mix(sky,vec3(.012,.025,.05),night);vec3 water=mix(vec3(.025,.15,.17),vec3(.05,.24,.24),sin(a)*.1+.55)*(1.-night*.8);float sun=pow(max(dot(reflect(-normalize(vec3(-.45,.25,-1.)),n),v),0.),220.);vec3 c=mix(water,sky,fresnel)+vec3(1.,.72,.4)*sun*(1.-night)*1.6;float shore=1.-smoothstep(630.,651.,oceanWorld.x);float foam=smoothstep(.6,.95,sin(oceanWorld.x*.42+time*1.1+sin(p.y*.03)))*shore;c=mix(c,vec3(.53,.62,.55)*(1.-night*.9),foam*.65);gl_FragColor=vec4(c,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }`,
     });
     let water = new T.Mesh(new T.PlaneGeometry(6500, 6500), this.waterMat);
     water.rotation.x = -Math.PI / 2;
     water.position.set(3200, -0.28, 0);
     s.add(water);
-    for (let z = -700; z < 720; z += 11)
-      this.add("surf", mat("#e2e7d4"), 637, -0.15, z, 2.4, 0.1, 7, 0);
+
     // Boardwalk, marina, containers and an observation wheel.
     const wood = mat("#ac8872"),
       rail = mat("#ddd3be");
@@ -334,41 +356,20 @@ export class World {
       s.add(mesh);
       this.secrets.push(mesh);
     });
+    buildStreetLife(this);
     this.flush();
-  }
-  facade(base, window, index) {
-    const c = document.createElement("canvas");
-    c.width = 128;
-    c.height = 256;
-    const g = c.getContext("2d");
-    g.fillStyle = base;
-    g.fillRect(0, 0, 128, 256);
-    for (let y = 6; y < 252; y += 18) {
-      g.fillStyle = "#00000014";
-      g.fillRect(0, y + 13, 128, 2);
-      for (let x = 7; x < 125; x += 24) {
-        g.fillStyle = this.rand() < 0.15 ? "#eacda7" : window;
-        g.fillRect(x, y, 13, 10);
-        g.fillStyle = "#ffffff24";
-        g.fillRect(x, y, 2, 10);
-      }
-    }
-    const t = new T.CanvasTexture(c);
-    t.colorSpace = T.SRGBColorSpace;
-    t.anisotropy = 2;
-    return t;
   }
   palm(x, z, h, trunk, leaf) {
     if (!this.palmTrunk)
-      this.palmTrunk = new T.CylinderGeometry(0.16, 0.42, 1, 6);
+      this.palmTrunk = new T.CylinderGeometry(0.12, 0.32, 1, 12, 8);
     this.add("trunks", trunk, x, h / 2, z, 1, h, 1, 0, this.palmTrunk);
     if (!this.palmLeaves) {
       const vertices = [];
-      for (let i = 0; i < 8; i++) {
-        const angle = (i * Math.PI) / 4;
+      for (let i = 0; i < 12; i++) {
+        const angle = (i * Math.PI) / 6;
         const lengths = [0, 1.5, 3.5, 5.3, 6.5],
           heights = [0, 0.9, 0.7, -0.1, -1.2],
-          widths = [0, 0.65, 0.75, 0.5, 0];
+          widths = [0, 0.05, 0.045, 0.035, 0];
         const pts = [];
         for (let j = 0; j < 5; j++) {
           const x = lengths[j],
@@ -385,6 +386,26 @@ export class World {
           const a = j * 2;
           for (const k of [a, a + 1, a + 2, a + 1, a + 3, a + 2])
             vertices.push(...pts[k]);
+        }
+      }
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6;
+        for (let j = 1; j < 15; j++) {
+          const l = j * 0.43,
+            h = Math.sin((j / 15) * Math.PI) * 0.9 - j / 15;
+          for (const side of [-1, 1]) {
+            const width = Math.sin((j / 15) * Math.PI) * 1.7;
+            const p = (d, w, y) => [
+              Math.cos(a) * d - Math.sin(a) * w,
+              y,
+              Math.sin(a) * d + Math.cos(a) * w,
+            ];
+            vertices.push(
+              ...p(l, 0, h),
+              ...p(l + 0.65, side * width, h - 0.4),
+              ...p(l + 0.32, 0, h - 0.02),
+            );
+          }
         }
       }
       this.palmLeaves = new T.BufferGeometry();
@@ -486,7 +507,9 @@ export class World {
     }
     this.batches.clear();
   }
-  update(time, night, player) {
+  update(time, night, player, weather = "sunset") {
+    updateStreetLife(this, time, night);
+    this.surfaces.asphalt.roughness = weather === "sunset" ? 0.96 : 0.31;
     if (player) {
       this.sun.position.set(player.x - 240, 340, player.z - 460);
       this.sun.target.position.set(player.x, 0, player.z);
@@ -494,12 +517,12 @@ export class World {
     this.waterMat.uniforms.time.value = time;
     this.waterMat.uniforms.night.value = night;
     this.skyMat.uniforms.night.value = night;
-    this.hemi.intensity = 2.25 - night * 1.45;
-    this.sun.intensity = 3.4 - night * 3;
+    this.hemi.intensity = 0.65 - night * 0.4;
+    this.sun.intensity = (3.4 - night * 3.25) * (weather === "rain" ? 0.5 : 1);
     this.scene.fog.color.setRGB(
-      0.7 - night * 0.53,
-      0.52 - night * 0.35,
-      0.56 - night * 0.3,
+      0.69 - night * 0.65,
+      0.65 - night * 0.59,
+      0.62 - night * 0.52,
     );
     this.wheel.rotation.z = time * 0.035;
     for (const m of this.markers) {

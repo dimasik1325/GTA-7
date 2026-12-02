@@ -33,13 +33,13 @@ function simulate(c, input, seconds) {
 }
 test("accelerates north in the starting orientation", () => {
   const c = simulate(car(), { forward: true }, 3);
-  assert.ok(c.z < 330);
+  assert.ok(c.z < 350);
   assert.ok(Math.abs(c.x - 480) < 0.01);
-  assert.ok(c.speed > 40);
+  assert.ok(c.speed > 24 && c.speed < 32);
 });
 test("nitro is finite and increases top speed", () => {
   const c = simulate(car(), { forward: true, boost: true }, 3);
-  assert.ok(c.speed > 57);
+  assert.ok(c.speed > 43);
   assert.ok(c.nitro < 100 && c.nitro >= 0);
   simulate(c, { forward: true, boost: true }, 40);
   assert.ok(c.nitro >= 0 && c.nitro <= 100);

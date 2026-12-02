@@ -25,7 +25,7 @@
           >GTA<span>7</span><i> SUNSET COUNTY</i></a
         >
         <div class="build-tag">
-          <span class="live-dot"></span> OPEN WORLD PROTOTYPE <b>v0.1</b>
+          <span class="live-dot"></span> OPEN WORLD PROTOTYPE <b>v0.2</b>
         </div>
         <button
           id="sound-top"
@@ -107,15 +107,15 @@
         <div class="eyebrow">ТВОЙ ПЕРВЫЙ КЛЮЧ</div>
         <h2>Выбери характер.</h2>
         <p>
-          Стартовый автомобиль. Другие машины можно найти и взять в городе
-          клавишей F.
+          Три варианта окраски детализированного Coastal GT. Машины можно найти
+          и взять в городе клавишей F.
         </p>
         <div id="car-options" class="car-options"></div>
         <button class="primary" id="garage-play">
           ВЫЕХАТЬ В ГОРОД <span>↗</span>
         </button>
         <p class="small-note">
-          3D-модели: BetelgeuseMan / Sketchfab · CC BY 4.0
+          458 Italia: vicent091036 / Sketchfab · CC BY 4.0
         </p>
       </section>
       <section id="settings-panel" class="menu-panel detail-panel" hidden>
@@ -123,10 +123,17 @@
         <h2>Настройки</h2>
         <div class="settings-list">
           <label
+            >Погода / освещение<select id="weather">
+              <option value="sunset">Золотой час</option>
+              <option value="rain">После шторма</option>
+              <option value="night">Ночной город</option>
+            </select></label
+          >
+          <label
             >Качество графики<select id="quality">
               <option value="low">Быстро</option>
-              <option value="medium" selected>Баланс</option>
-              <option value="high">Высоко</option>
+              <option value="medium" selected>Баланс + тени</option>
+              <option value="high">Кинематографично</option>
             </select></label
           ><label
             >Громкость
@@ -159,7 +166,9 @@
           ><span><kbd>E</kbd> взаимодействие</span
           ><span><kbd>M</kbd> карта</span
           ><span><kbd>R</kbd> вернуть на дорогу</span
-          ><span><kbd>ESC</kbd> пауза</span>
+          ><span><kbd>ESC</kbd> пауза</span><span><kbd>T</kbd> погода</span
+          ><span><kbd>L</kbd> фары</span><span><kbd>B</kbd> скрыть HUD</span
+          ><span><kbd>P</kbd> фоторежим</span>
         </div>
         <button id="reset-save" class="text-btn">Сбросить сохранение</button>
       </section>
@@ -180,7 +189,22 @@
             href="https://sketchfab.com/3d-models/low-poly-car-set-9b8a51478e404a3594e11584b90a0e91"
             target="_blank"
             rel="noopener"
-            >BetelgeuseMan · Sketchfab ↗</a
+            >BetelgeuseMan · исходный набор ↗</a
+          >
+        </div>
+        <div class="credit-line">
+          <span>458 ITALIA / CC BY 4.0</span
+          ><a
+            href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6"
+            target="_blank"
+            rel="noopener"
+            >vicent091036 · Sketchfab ↗</a
+          >
+        </div>
+        <div class="credit-line">
+          <span>HDR / АСФАЛЬТ / CC0</span
+          ><a href="https://polyhaven.com" target="_blank" rel="noopener"
+            >Greg Zaal / Rob Tuytel · Poly Haven ↗</a
           >
         </div>
         <div class="credit-line">
@@ -193,14 +217,15 @@
           >
         </div>
         <div class="credit-line">
-          <span>ОБЛОЖКА</span><b>Сгенерирована ИИ для проекта</b>
+          <span>ОБЛОЖКА / ФАСАД</span><b>Сгенерированы ИИ для проекта</b>
         </div>
         <div class="credit-line">
           <span>ГОРОД / ЗВУК</span><b>Процедурные, оригинальные</b>
         </div>
         <p class="small-note">
-          Встроенные модели работают офлайн. Никаких внешних запросов во время
-          игры.
+          458 Italia — vicent091036 (CC BY 4.0, копия Three.js). HDR и асфальт —
+          Poly Haven (CC0). Встроенные модели работают офлайн. Никаких внешних
+          запросов во время игры.
         </p>
       </section>
       <aside class="menu-side">
@@ -241,7 +266,7 @@
       <div class="loader-brand">SUNSET<span>COUNTY</span></div>
       <div class="load-track"><i id="load-progress"></i></div>
       <p id="load-text">Собираем город…</p>
-      <small>WASD — движение · F — войти в машину · M — карта</small>
+      <small>WASD — движение · F — машина · T — погода · P — фоторежим</small>
     </section>
     <section id="hud" hidden>
       <header class="hud-top">
@@ -281,7 +306,7 @@
       </div>
       <div id="interaction" hidden><kbd>E</kbd><span>Взять заказ</span></div>
       <div class="speedometer">
-        <div class="vehicle-tag" id="vehicle-name">COMET GT</div>
+        <div class="vehicle-tag" id="vehicle-name">COASTAL GT</div>
         <div>
           <strong id="speed">000</strong
           ><span>КМ/Ч<small id="gear">N</small></span>
@@ -298,6 +323,22 @@
         ><span><kbd>ESC</kbd> Пауза</span>
       </div>
       <div id="damage-flash"></div>
+    </section>
+    <section id="photo" hidden>
+      <span class="eyebrow">SUNSET COUNTY / ФОТОРЕЖИМ</span
+      ><span>Перетаскивай мышью — ракурс</span
+      ><label
+        >Объектив<input
+          id="photo-fov"
+          type="range"
+          min="30"
+          max="90"
+          value="55" /></label
+      ><button id="photo-weather" class="secondary">ПОГОДА</button
+      ><button id="photo-save" class="primary">СОХРАНИТЬ PNG</button
+      ><button id="photo-close" class="secondary">
+        ВЕРНУТЬСЯ <kbd>P</kbd>
+      </button>
     </section>
     <section id="pause" class="overlay pause-overlay" hidden>
       <div class="pause-box">

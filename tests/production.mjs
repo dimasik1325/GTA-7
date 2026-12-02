@@ -73,11 +73,18 @@ try {
   await page.goto(base);
   await page.locator("[data-panel=settings]").click();
   await page.locator("#quality").selectOption("high");
+  await page.locator("#weather").selectOption("rain");
+  await page.locator("#traffic").selectOption("12");
   await page.locator("[data-panel=home]").click();
   await page.locator("#play").click();
   await page.locator("#hud").waitFor({ state: "visible", timeout: 120000 });
-  await page.waitForTimeout(1500);
-  await page.screenshot({ path: ".cache/screenshots/production-high.png" });
+  await page.keyboard.press("KeyP");
+  await page.locator("#photo").waitFor({ state: "visible" });
+  await page.waitForTimeout(200);
+  await page.screenshot({
+    path: ".cache/screenshots/production-high.png",
+    timeout: 120000,
+  });
   assert.deepEqual(
     errors,
     [],

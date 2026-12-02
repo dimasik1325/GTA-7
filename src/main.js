@@ -1,11 +1,13 @@
 import "./style.css";
 import * as T from "three";
+import { CinematicRenderer, WEATHER } from "./rendering.js";
 import { World } from "./world.js";
 import { Vehicles, CAR_TYPES } from "./vehicles.js";
 import { AudioSystem } from "./audio.js";
 import { MapView } from "./map.js";
 import {
   driveStep,
+  resetKinetics,
   clamp,
   distance,
   districtAt,
@@ -31,7 +33,13 @@ try {
 } catch {
   save = newSave();
 }
-let settings = { quality: "medium", volume: 0.35, dayCycle: true, traffic: 28 };
+let settings = {
+  quality: "medium",
+  volume: 0.35,
+  dayCycle: true,
+  traffic: 28,
+  weather: "sunset",
+};
 try {
   const s = JSON.parse(localStorage.getItem("sunset-settings"));
   if (s) {
@@ -39,6 +47,7 @@ try {
       ? s.quality
       : "medium";
     settings.volume = clamp(Number(s.volume) || 0, 0, 1);
+    settings.weather = Object.hasOwn(WEATHER, s.weather) ? s.weather : "sunset";
     settings.dayCycle = s.dayCycle !== false;
     settings.traffic = [12, 28, 44].includes(s.traffic) ? s.traffic : 28;
   }
@@ -53,9 +62,14 @@ let state = "menu",
   vehicles,
   map,
   activeCar,
-  avatar;
+  avatar,
+  cinematic;
+let headlightsOn = false,
+  cleanHUD = false,
+  nightAmount = 0,
+  renderDirty = false;
 let time = 0,
-  dayTime = 18.7,
+  dayTime = WEATHER[settings.weather].hour,
   cameraMode = 0,
   cameraYaw = 0,
   cameraDrag = false,
@@ -99,6 +113,8 @@ const setState = (s) => {
   show("pause", s === "paused");
   show("map-screen", s === "map");
   show("loading", s === "loading");
+  show("photo", s === "photo");
+  document.body.classList.toggle("photo-mode", s === "photo");
 };
 function notify(text, duration = 4) {
   $("toast").textContent = text;
@@ -151,6 +167,59 @@ document.querySelectorAll(".nav-item").forEach((b) =>
     audio.tone(450, 0.05, 0.04);
   }),
 );
+$("weather").value = settings.weather;
+$("weather").onchange = (e) => setWeather(e.target.value);
+function setWeather(value) {
+  if (!Object.hasOwn(WEATHER, value)) return;
+  settings.weather = value;
+  dayTime = WEATHER[value].hour;
+  $("weather").value = value;
+  saveSettings();
+  if (engineReady) {
+    updateAtmosphere(0);
+    renderDirty = true;
+    if (state !== "photo")
+      notify(WEATHER[value].name + " · T — сменить погоду", 3);
+  }
+}
+function cycleWeather() {
+  const modes = Object.keys(WEATHER);
+  setWeather(modes[(modes.indexOf(settings.weather) + 1) % modes.length]);
+}
+function togglePhoto() {
+  if (state === "playing") {
+    setState("photo");
+    cameraYaw = 0;
+    $("photo-fov").value = 55;
+    updateCamera(0.1, true);
+    camera.fov = 55;
+    camera.updateProjectionMatrix();
+    renderDirty = true;
+  } else if (state === "photo") {
+    cameraYaw = 0;
+    setState("playing");
+  }
+}
+$("photo-close").onclick = togglePhoto;
+$("photo-weather").onclick = cycleWeather;
+$("photo-fov").oninput = (e) => {
+  camera.fov = +e.target.value;
+  camera.updateProjectionMatrix();
+  renderDirty = true;
+};
+$("photo-save").onclick = () => {
+  cinematic.render();
+  $("game").toBlob((blob) => {
+    if (!blob) return;
+    const a = document.createElement("a"),
+      url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = "Sunset-County-" + settings.weather + ".png";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  });
+};
+
 $("quality").value = settings.quality;
 $("volume").value = settings.volume * 100;
 $("day-cycle").checked = settings.dayCycle;
@@ -229,7 +298,7 @@ if (window.__SUNSET_DESKTOP__) {
 }
 function applyQuality() {
   if (!renderer) return;
-  renderer.shadowMap.enabled = settings.quality === "high";
+  renderer.shadowMap.enabled = settings.quality !== "low";
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.setPixelRatio(
     Math.min(
@@ -242,6 +311,16 @@ function applyQuality() {
     ),
   );
   renderer.setSize(innerWidth, innerHeight);
+  cinematic?.resize(settings.quality);
+  renderDirty = true;
+  if (world) {
+    const size = settings.quality === "high" ? 2048 : 1024;
+    if (world.sun.shadow.mapSize.x !== size) {
+      world.sun.shadow.map?.dispose();
+      world.sun.shadow.map = null;
+      world.sun.shadow.mapSize.set(size, size);
+    }
+  }
 }
 async function start() {
   if (starting) return;
@@ -270,6 +349,10 @@ async function start() {
       $("load-text").textContent = "Прокладываем улицы…";
       await new Promise((r) => setTimeout(r, 50));
       world = new World(scene);
+      cinematic = new CinematicRenderer(renderer, scene, camera);
+      cinematic.resize(settings.quality);
+      await cinematic.loadEnvironment();
+      applyQuality();
       map = new MapView(world);
       map.onWaypoint = (p) => {
         waypoint = { x: clamp(p.x, -600, 535), z: clamp(p.z, -720, 720) };
@@ -300,6 +383,7 @@ async function start() {
         point.z,
         point.yaw,
       );
+      vehicles.setHero(activeCar);
       activeCar.health = save.health;
       activeCar.owned = true;
       player = activeCar;
@@ -321,6 +405,7 @@ async function start() {
         player.z,
         player.yaw || footYaw,
       );
+      vehicles.setHero(activeCar);
       activeCar.owned = true;
       player = activeCar;
       avatar.visible = false;
@@ -364,14 +449,14 @@ function createPerson(skin, shirt, pants) {
   const skinM = new T.MeshStandardMaterial({ color: skin }),
     shirtM = new T.MeshStandardMaterial({ color: shirt }),
     pantsM = new T.MeshStandardMaterial({ color: pants });
-  const body = new T.Mesh(new T.BoxGeometry(0.52, 0.66, 0.3), shirtM);
+  const body = new T.Mesh(new T.CapsuleGeometry(0.22, 0.38, 4, 10), shirtM);
   body.position.y = 1.12;
   g.add(body);
-  const head = new T.Mesh(new T.BoxGeometry(0.3, 0.34, 0.3), skinM);
+  const head = new T.Mesh(new T.SphereGeometry(0.17, 12, 10), skinM);
   head.position.y = 1.64;
   g.add(head);
   const hair = new T.Mesh(
-    new T.BoxGeometry(0.32, 0.09, 0.32),
+    new T.SphereGeometry(0.175, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
     new T.MeshStandardMaterial({ color: "#332a2b" }),
   );
   hair.position.y = 1.83;
@@ -380,7 +465,7 @@ function createPerson(skin, shirt, pants) {
   for (let i = 0; i < 4; i++) {
     const limb = new T.Group(),
       mesh = new T.Mesh(
-        new T.BoxGeometry(i < 2 ? 0.18 : 0.15, i < 2 ? 0.65 : 0.57, 0.18),
+        new T.CapsuleGeometry(i < 2 ? 0.085 : 0.065, i < 2 ? 0.5 : 0.42, 3, 8),
         i < 2 ? pantsM : shirtM,
       );
     mesh.position.y = -0.26;
@@ -456,7 +541,7 @@ function toggleCar() {
         return;
       }
     }
-    activeCar.speed = 0;
+    resetKinetics(activeCar);
     activeCar.ai = false;
     activeCar.model.visible = true;
     footYaw = activeCar.yaw;
@@ -475,6 +560,7 @@ function toggleCar() {
     c.owned = true;
     c.ai = false;
     c.parked = false;
+    vehicles.setHero(c);
     activeCar = c;
     player = c;
     lastVehicleType = c.type;
@@ -583,7 +669,7 @@ function resetToRoad(charge = false) {
   if (activeCar) {
     activeCar.x = n.x;
     activeCar.z = n.z;
-    activeCar.speed = 0;
+    resetKinetics(activeCar);
     activeCar.yaw = Math.PI;
     activeCar.health = Math.max(50, activeCar.health);
     activeCar.model.position.set(n.x, 0.15, n.z);
@@ -598,7 +684,8 @@ function resetToRoad(charge = false) {
 window.addEventListener("keydown", (e) => {
   if (
     ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName) &&
-    e.code !== "Escape"
+    e.code !== "Escape" &&
+    !(state === "photo" && e.code === "KeyP")
   )
     return;
   if (
@@ -619,13 +706,19 @@ window.addEventListener("keydown", (e) => {
   }
   keys.add(e.code);
   if (e.code === "Escape") {
-    if (state === "map") closeMap();
+    if (state === "photo") togglePhoto();
+    else if (state === "map") closeMap();
     else if (state === "paused") resume();
     else pause();
   }
   if (e.code === "KeyM") {
-    if (state === "map") closeMap();
+    if (state === "photo") togglePhoto();
+    else if (state === "map") closeMap();
     else if (state === "playing" || state === "paused") openMap();
+  }
+  if (e.code === "KeyP") {
+    togglePhoto();
+    return;
   }
   if (state !== "playing") return;
   if (e.code === "KeyF") toggleCar();
@@ -636,6 +729,15 @@ window.addEventListener("keydown", (e) => {
       ["Камера: погоня", "Камера: дальний план", "Камера: бампер"][cameraMode],
       2,
     );
+  }
+  if (e.code === "KeyL") {
+    headlightsOn = !headlightsOn;
+    notify(headlightsOn ? "Фары включены" : "Фары: автоматический режим", 2);
+  }
+  if (e.code === "KeyT") cycleWeather();
+  if (e.code === "KeyB") {
+    cleanHUD = !cleanHUD;
+    $("hud").classList.toggle("clean-hud", cleanHUD);
   }
   if (e.code === "KeyH") audio.horn();
   if (e.code === "KeyR") resetToRoad();
@@ -656,7 +758,7 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 $("game").addEventListener("pointerdown", (e) => {
-  if (state === "playing") {
+  if (state === "playing" || state === "photo") {
     cameraDrag = true;
     lastPointerX = e.clientX;
     $("game").setPointerCapture(e.pointerId);
@@ -666,6 +768,13 @@ $("game").addEventListener("pointermove", (e) => {
   if (cameraDrag) {
     cameraYaw -= (e.clientX - lastPointerX) * 0.006;
     lastPointerX = e.clientX;
+    if (state === "photo") {
+      const fov = camera.fov;
+      updateCamera(0.1, true);
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+      renderDirty = true;
+    }
   }
 });
 window.addEventListener("pointerup", () => (cameraDrag = false));
@@ -690,7 +799,11 @@ function updatePhysics(dt) {
     oldZ = player.z;
   if (activeCar) {
     const c = activeCar,
-      boost = driveStep(c, input, dt);
+      boost = driveStep(
+        Object.assign(c, { wetness: WEATHER[settings.weather].wet }),
+        input,
+        dt,
+      );
     const invalid =
       c.x < BOUNDS.minX ||
       c.x > BOUNDS.maxX ||
@@ -701,6 +814,8 @@ function updatePhysics(dt) {
       c.x = oldX;
       c.z = oldZ;
       c.speed *= -0.28;
+      c.vx = 0;
+      c.vz = 0;
       if (impact > 5 && c.hitCooldown <= 0) {
         const damage = Math.max(2, (impact - 4) * 0.5);
         c.health -= damage;
@@ -721,6 +836,8 @@ function updatePhysics(dt) {
           c.x = oldX;
           c.z = oldZ;
           c.speed *= -0.35;
+          c.vx = 0;
+          c.vz = 0;
           c.health -= Math.min(14, force * 0.4);
           c.hitCooldown = 1.1;
           o.hitCooldown = 1.1;
@@ -749,6 +866,14 @@ function updatePhysics(dt) {
       dt * 6,
     );
     c.model.visible = !(cameraMode === 2);
+    vehicles.animateCar(
+      c,
+      dt,
+      nightAmount,
+      input.backward || input.handbrake,
+      c.steer || 0,
+      headlightsOn,
+    );
     if (boost && Math.random() < 0.65) spawnSpark(c);
     player = c;
   } else {
@@ -916,8 +1041,8 @@ function updateGameplay(dt) {
 function updateCamera(dt, instant = false) {
   const yaw = (activeCar ? activeCar.yaw : footYaw) + cameraYaw;
   if (!cameraDrag) cameraYaw = T.MathUtils.damp(cameraYaw, 0, 1.8, dt);
-  let follow = activeCar ? (cameraMode === 1 ? 21 : 11) : 7,
-    height = activeCar ? (cameraMode === 1 ? 12 : 6.2) : 4;
+  let follow = activeCar ? (cameraMode === 1 ? 18 : 7.8) : 7,
+    height = activeCar ? (cameraMode === 1 ? 10 : 3.6) : 4;
   if (activeCar && cameraMode === 2) {
     follow = -1.25;
     height = 1.25;
@@ -970,7 +1095,7 @@ function updateHUD() {
   const h = Math.floor(dayTime),
     m = Math.floor((dayTime % 1) * 60);
   $("world-time").textContent =
-    `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")} · SUNSET COUNTY`;
+    `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")} · ${WEATHER[settings.weather].name.toUpperCase()}`;
   $("street-name").textContent =
     player.x > 350
       ? "OCEAN BOULEVARD"
@@ -1048,8 +1173,34 @@ function updateHUD() {
     }[nearbyAction.type];
   drawMaps();
 }
+function updateAtmosphere(dt) {
+  nightAmount =
+    dayTime > 19
+      ? clamp((dayTime - 19) / 2, 0, 1)
+      : dayTime < 5
+        ? 1
+        : dayTime < 7
+          ? 1 - (dayTime - 5) / 2
+          : 0;
+  world.update(time, nightAmount, player, settings.weather);
+  if (dt === 0 && vehicles) {
+    for (const c of vehicles.cars)
+      if (c.model.visible)
+        vehicles.animateCar(c, 0, nightAmount, false, 0, headlightsOn);
+  }
+  cinematic.update(
+    dt,
+    time,
+    player,
+    activeCar,
+    nightAmount,
+    settings.weather,
+    headlightsOn,
+  );
+}
 let previous = performance.now(),
-  accumulator = 0;
+  accumulator = 0,
+  previousRenderState = "";
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min((now - previous) / 1000, 0.1);
@@ -1058,24 +1209,16 @@ function frame(now) {
     if (state === "playing") {
       time += dt;
       if (settings.dayCycle) dayTime = (dayTime + dt * 0.012) % 24;
-      const night =
-        dayTime > 19
-          ? clamp((dayTime - 19) / 2, 0, 1)
-          : dayTime < 5
-            ? 1
-            : dayTime < 7
-              ? 1 - (dayTime - 5) / 2
-              : 0;
       accumulator += dt;
       let steps = 0;
       while (accumulator >= 1 / 60 && steps < 6) {
         updatePhysics(1 / 60);
-        vehicles.update(1 / 60, player, wanted, activeCar);
+        vehicles.update(1 / 60, player, wanted, activeCar, time, nightAmount);
         updateGameplay(1 / 60);
         accumulator -= 1 / 60;
         steps++;
       }
-      world.update(time, night, player);
+      updateAtmosphere(dt);
       updateCamera(dt);
       hudTimer += dt;
       if (hudTimer > 0.09) {
@@ -1083,7 +1226,14 @@ function frame(now) {
         hudTimer = 0;
       }
     } else accumulator = 0;
-    if (state !== "menu" && state !== "loading") renderer.render(scene, camera);
+    if (
+      state !== "menu" &&
+      state !== "loading" &&
+      (state === "playing" || state !== previousRenderState || renderDirty)
+    )
+      cinematic.render();
+    previousRenderState = state;
+    renderDirty = false;
   }
   audio.update(
     dt,
@@ -1116,16 +1266,22 @@ if (import.meta.env.DEV) {
       cars: vehicles?.cars.length,
       buildings: world?.colliders.length,
       renderer: renderer?.info.render,
+      weather: settings.weather,
+      hero: activeCar?.hero,
+      wheels: activeCar?.wheels?.length,
+      steer: activeCar?.steer || 0,
+      night: nightAmount,
     }),
     teleport: (x, z) => {
       if (!engineReady) return;
       player.x = x;
       player.z = z;
-      if (activeCar) activeCar.speed = 0;
+      if (activeCar) resetKinetics(activeCar);
       updateCamera(0.1, true);
       updateGameplay(0);
       updateHUD();
     },
+    setWeather,
     addHeat,
     interact,
     finishMission,
